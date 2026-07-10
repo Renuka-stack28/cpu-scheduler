@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SCHEDULER — CPU Scheduling Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --bg-deep:#080b14;
+    --bg-panel:rgba(17,24,39,0.72);
+    --bg-panel-solid:#111827;
+    --border:rgba(148,163,184,0.14);
+    --border-bright:rgba(148,163,184,0.30);
+    --teal:#5eead4;
+    --amber:#fbbf24;
+    --slate:#64748b;
+    --rose:#f472b6;
+    --text-1:#e7edf5;
+    --text-2:#8b98ab;
+    --text-3:#5b6577;
+    --danger:#f87171;
+    --mono: 'JetBrains Mono', monospace;
+    --display: 'Space Grotesk', sans-serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{ background:var(--bg-deep); color:var(--text-1); font-family:var(--display); overflow-x:hidden; }
+  body{ min-height:100vh; }
+  #hero-canvas{ position:fixed; inset:0; width:100%; height:100%; z-index:0; opacity:0.55; }
+  .veil{ position:fixed; inset:0; z-index:0; pointer-events:none;
+    background: radial-gradient(ellipse at 50% -10%, rgba(94,234,212,0.08), transparent 55%),
+                linear-gradient(180deg, rgba(8,11,20,0.2) 0%, rgba(8,11,20,0.85) 55%, var(--bg-deep) 100%);
+  }
+  .wrap{ position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:64px 28px 100px; }
+
+  header{ margin-bottom:56px; }
+  .eyebrow{ font-family:var(--mono); font-size:12px; letter-spacing:0.28em; text-transform:uppercase; color:var(--teal); display:flex; align-items:center; gap:10px; margin-bottom:18px;}
+  .eyebrow::before{ content:''; width:7px; height:7px; border-radius:50%; background:var(--teal); box-shadow:0 0 10px var(--teal); animation:pulse 2s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+  h1{ font-size:clamp(38px,6vw,64px); font-weight:700; letter-spacing:-0.02em; line-height:1.02;
+    background:linear-gradient(135deg,#f4f7fb 0%, #b9c6d6 60%, #6b7690 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent; }
+  h1 span{ color:var(--teal); -webkit-text-fill-color:var(--teal); }
+  .subtitle{ margin-top:16px; max-width:560px; color:var(--text-2); font-size:15px; line-height:1.6; }
+
+  .panel{ background:var(--bg-panel); border:1px solid var(--border); border-radius:14px; padding:24px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .panel-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:18px; gap:12px; flex-wrap:wrap;}
+  .panel-title{ font-size:13px; letter-spacing:0.16em; text-transform:uppercase; color:var(--text-2); font-weight:600; }
+  .panel-title b{ color:var(--text-1); }
+
+  .grid-2{ display:grid; grid-template-columns:1.35fr 1fr; gap:22px; }
+  @media (max-width:820px){ .grid-2{ grid-template-columns:1fr; } }
+
+  table.proc-table{ width:100%; border-collapse:collapse; font-family:var(--mono); font-size:13px; }
+  table.proc-table th{ text-align:left; color:var(--text-3); font-weight:500; font-size:11px; letter-spacing:0.08em; text-transform:uppercase; padding:0 8px 10px; border-bottom:1px solid var(--border);}
+  table.proc-table td{ padding:6px 8px; border-bottom:1px solid var(--border); }
+  table.proc-table td:first-child{ font-weight:600; }
+  .pid-chip{ display:inline-flex; align-items:center; gap:7px; }
+  .pid-dot{ width:9px; height:9px; border-radius:2px; flex-shrink:0; }
+  input.cell{ width:100%; background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:6px; color:var(--text-1);
+    padding:7px 8px; font-family:var(--mono); font-size:13px; }
+  input.cell:focus{ outline:none; border-color:var(--teal); background:rgba(94,234,212,0.05); }
+  .rm-btn{ background:none; border:1px solid var(--border); color:var(--text-3); border-radius:6px; width:28px; height:28px; cursor:pointer; font-size:14px; line-height:1;}
+  .rm-btn:hover{ color:var(--danger); border-color:var(--danger); }
+
+  .table-actions{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+
+  button.btn{ font-family:var(--display); font-weight:600; font-size:13px; letter-spacing:0.02em; padding:10px 18px;
+    border-radius:8px; border:1px solid var(--border-bright); background:rgba(255,255,255,0.03); color:var(--text-1); cursor:pointer;
+    transition:all .15s ease; }
+  button.btn:hover{ background:rgba(255,255,255,0.07); transform:translateY(-1px); }
+  button.btn.ghost{ color:var(--text-2); }
+  button.btn.primary{ background:linear-gradient(135deg, var(--teal), #22b8a0); color:#052420; border:none; font-weight:700; }
+  button.btn.primary:hover{ box-shadow:0 0 24px rgba(94,234,212,0.35); }
+  button.btn.full{ width:100%; }
+
+  .field{ margin-bottom:18px; }
+  .field label{ display:block; font-family:var(--mono); font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-3); margin-bottom:8px; }
+  .field input[type=number]{ width:120px; background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:8px; color:var(--text-1);
+    padding:9px 12px; font-family:var(--mono); font-size:14px; }
+  .field .hint{ font-size:11px; color:var(--text-3); margin-top:6px; }
+
+  .advisor-card{ margin-top:20px; border:1px solid rgba(94,234,212,0.25); background:rgba(94,234,212,0.05); border-radius:10px; padding:16px;
+    display:none; }
+  .advisor-card.show{ display:block; animation:fadein .5s ease; }
+  @keyframes fadein{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+  .advisor-label{ font-family:var(--mono); font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color:var(--teal); margin-bottom:6px; }
+  .advisor-pick{ font-size:20px; font-weight:700; margin-bottom:8px; }
+  .advisor-reason{ font-size:13px; color:var(--text-2); line-height:1.55; }
+  .err-msg{ display:none; color:var(--danger); font-family:var(--mono); font-size:12px; margin-top:12px; }
+  .err-msg.show{ display:block; }
+
+  .tabbar{ display:flex; gap:8px; margin:52px 0 18px; flex-wrap:wrap; }
+  .tab{ font-family:var(--mono); font-size:12px; letter-spacing:0.04em; padding:9px 16px; border-radius:999px; border:1px solid var(--border);
+    background:rgba(255,255,255,0.02); color:var(--text-2); cursor:pointer; display:flex; align-items:center; gap:7px; transition:all .15s ease; }
+  .tab:hover{ border-color:var(--border-bright); color:var(--text-1); }
+  .tab.active{ background:rgba(94,234,212,0.12); border-color:var(--teal); color:var(--teal); }
+  .tab .star{ color:var(--amber); display:none; }
+  .tab.recommended .star{ display:inline; }
+
+  .gantt-panel{ padding:0; overflow:hidden; }
+  #gantt-canvas-wrap{ width:100%; height:340px; position:relative; }
+  #gantt-canvas-wrap canvas{ display:block; width:100%; height:100%; cursor:grab; }
+  #gantt-canvas-wrap.dragging canvas{ cursor:grabbing; }
+  .gantt-hint{ position:absolute; bottom:12px; right:16px; font-family:var(--mono); font-size:10px; color:var(--text-3); letter-spacing:0.04em; pointer-events:none;}
+  .gantt-empty{ display:flex; align-items:center; justify-content:center; height:340px; color:var(--text-3); font-family:var(--mono); font-size:13px; text-align:center; padding:20px;}
+
+  .metrics-wrap{ margin-top:22px; }
+  table.metrics{ width:100%; border-collapse:collapse; font-family:var(--mono); font-size:13px; }
+  table.metrics th{ text-align:left; color:var(--text-3); font-weight:500; font-size:11px; letter-spacing:0.08em; text-transform:uppercase; padding:10px 12px; border-bottom:1px solid var(--border-bright);}
+  table.metrics td{ padding:10px 12px; border-bottom:1px solid var(--border); }
+  table.metrics tfoot td{ border-bottom:none; border-top:1px solid var(--border-bright); font-weight:700; color:var(--teal); padding-top:14px;}
+
+  .compare-panel{ margin-top:22px; }
+  .compare-row{ display:grid; grid-template-columns:150px 1fr 90px; align-items:center; gap:14px; margin-bottom:14px; font-family:var(--mono); font-size:12px;}
+  .compare-row:last-child{ margin-bottom:0; }
+  .compare-label{ color:var(--text-2); display:flex; align-items:center; gap:8px; }
+  .compare-track{ height:10px; background:rgba(255,255,255,0.04); border-radius:6px; overflow:hidden; }
+  .compare-bar{ height:100%; border-radius:6px; width:0%; transition:width 1s cubic-bezier(.16,1,.3,1); }
+  .compare-val{ text-align:right; color:var(--text-1); }
+
+  footer{ margin-top:70px; text-align:center; color:var(--text-3); font-family:var(--mono); font-size:11px; letter-spacing:0.05em;}
+</style>
+</head>
+<body>
+<canvas id="hero-canvas"></canvas>
+<div class="veil"></div>
+
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Operating Systems &middot; Process Scheduling</div>
+    <h1>CPU <span>Scheduler</span><br>Simulator</h1>
+    <p class="subtitle">Model FCFS, SJF, Priority and Round Robin scheduling on your own process set, watch execution unfold as a live 3D Gantt track, and let the advisor tell you which algorithm actually performs best for this workload.</p>
+  </header>
+
+  <div class="grid-2">
+    <section class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Process <b>Queue</b></div>
+      </div>
+      <table class="proc-table">
+        <thead>
+          <tr><th>PID</th><th>Arrival</th><th>Burst</th><th>Priority</th><th></th></tr>
+        </thead>
+        <tbody id="proc-tbody"></tbody>
+      </table>
+      <div class="table-actions">
+        <button class="btn ghost" id="add-row-btn">+ Add Process</button>
+        <button class="btn ghost" id="sample-btn">Load Sample Set</button>
+      </div>
+      <div class="err-msg" id="err-msg"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Run <b>Simulation</b></div>
+      </div>
+      <div class="field">
+        <label for="quantum-input">Time Quantum (Round Robin)</label>
+        <input type="number" id="quantum-input" value="2" min="1" step="1">
+        <div class="hint">Also used internally to evaluate RR for the advisor.</div>
+      </div>
+      <button class="btn primary full" id="run-btn">Run Simulation</button>
+
+      <div class="advisor-card" id="advisor-card">
+        <div class="advisor-label">Advisor Recommendation</div>
+        <div class="advisor-pick" id="advisor-pick">—</div>
+        <div class="advisor-reason" id="advisor-reason"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="tabbar" id="tabbar"></div>
+
+  <section class="panel gantt-panel">
+    <div id="gantt-canvas-wrap">
+      <div class="gantt-empty" id="gantt-empty">Add processes and run the simulation to see the 3D execution timeline.</div>
+      <div class="gantt-hint" id="gantt-hint" style="display:none;">drag to orbit · scroll to zoom</div>
+    </div>
+  </section>
+
+  <section class="panel metrics-wrap" id="metrics-panel" style="display:none;">
+    <div class="panel-head">
+      <div class="panel-title">Process <b>Metrics</b></div>
+    </div>
+    <table class="metrics">
+      <thead><tr><th>PID</th><th>Arrival</th><th>Burst</th><th>Completion</th><th>Turnaround</th><th>Waiting</th></tr></thead>
+      <tbody id="metrics-tbody"></tbody>
+      <tfoot>
+        <tr><td colspan="4">Averages</td><td id="avg-tat">—</td><td id="avg-wt">—</td></tr>
+      </tfoot>
+    </table>
+  </section>
+
+  <section class="panel compare-panel" id="compare-panel" style="display:none;">
+    <div class="panel-head">
+      <div class="panel-title">Average <b>Waiting Time</b> — Algorithm Comparison</div>
+    </div>
+    <div id="compare-rows"></div>
+  </section>
+
+  <footer>SCHEDULER — built for understanding OS process scheduling</footer>
+</div>
+
+<script>
+const PALETTE = ['#5eead4','#fbbf24','#f472b6','#818cf8','#4ade80','#fb923c','#60a5fa','#e879f9'];
+function colorForPid(pid){ return PALETTE[(pid-1) % PALETTE.length]; }
+
+let processes = [];
+let nextPid = 1;
+
+function addProcess(arrival, burst, priority){
+  processes.push({ pid: nextPid++, arrival, burst, priority });
+  renderProcTable();
+}
+function removeProcess(pid){
+  if(processes.length <= 1) return;
+  processes = processes.filter(p=>p.pid !== pid);
+  renderProcTable();
+}
+function loadSample(){
+  processes = [];
+  nextPid = 1;
+  [[0,5,2],[1,3,1],[2,8,4],[3,6,3],[4,4,5]].forEach(([a,b,p])=>{
+    processes.push({pid:nextPid++, arrival:a, burst:b, priority:p});
+  });
+  renderProcTable();
+}
+
+function renderProcTable(){
+  const tbody = document.getElementById('proc-tbody');
+  tbody.innerHTML = '';
+  processes.forEach(p=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="pid-chip"><span class="pid-dot" style="background:${colorForPid(p.pid)}"></span>P${p.pid}</span></td>
+      <td><input class="cell" type="number" min="0" step="1" value="${p.arrival}" data-field="arrival" data-pid="${p.pid}"></td>
+      <td><input class="cell" type="number" min="1" step="1" value="${p.burst}" data-field="burst" data-pid="${p.pid}"></td>
+      <td><input class="cell" type="number" min="0" step="1" value="${p.priority}" data-field="priority" data-pid="${p.pid}"></td>
+      <td><button class="rm-btn" data-rm="${p.pid}" title="Remove">×</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll('input.cell').forEach(inp=>{
+    inp.addEventListener('change', e=>{
+      const pid = Number(e.target.dataset.pid);
+      const field = e.target.dataset.field;
+      const val = Number(e.target.value);
+      const proc = processes.find(p=>p.pid===pid);
+      if(proc) proc[field] = isNaN(val) ? 0 : val;
+    });
+  });
+  tbody.querySelectorAll('[data-rm]').forEach(btn=>{
+    btn.addEventListener('click', e=>{
+      removeProcess(Number(e.target.dataset.rm));
+    });
+  });
+}
+
+function finalize(gantt, results){
+  const avgWT = results.reduce((s,r)=>s+r.wt,0) / results.length;
+  const avgTAT = results.reduce((s,r)=>s+r.tat,0) / results.length;
+  return { gantt, results: results.slice().sort((a,b)=>a.pid-b.pid), avgWT, avgTAT };
+}
+
+function fcfs(procs){
+  const list = procs.slice().sort((a,b)=> a.arrival-b.arrival || a.pid-b.pid);
+  let time = 0; const gantt=[]; const results=[];
+  for(const p of list){
+    const start = Math.max(time, p.arrival);
+    const end = start + p.burst;
+    gantt.push({pid:p.pid, start, end});
+    const tat = end - p.arrival, wt = tat - p.burst;
+    results.push({pid:p.pid, arrival:p.arrival, burst:p.burst, priority:p.priority, ct:end, tat, wt});
+    time = end;
+  }
+  return finalize(gantt, results);
+}
+
+function sjf(procs){
+  const list = procs.map(p=>({...p}));
+  const n = list.length;
+  const done = new Set();
+  let time = n ? Math.min(...list.map(p=>p.arrival)) : 0;
+  const gantt=[]; const results=[];
+  while(done.size < n){
+    const available = list.filter(p=>!done.has(p.pid) && p.arrival<=time);
+    if(available.length===0){
+      const notDone = list.filter(p=>!done.has(p.pid));
+      time = Math.min(...notDone.map(p=>p.arrival));
+      continue;
+    }
+    available.sort((a,b)=> a.burst-b.burst || a.arrival-b.arrival || a.pid-b.pid);
+    const next = available[0];
+    const start = time, end = start + next.burst;
+    gantt.push({pid:next.pid, start, end});
+    const tat = end - next.arrival, wt = tat - next.burst;
+    results.push({pid:next.pid, arrival:next.arrival, burst:next.burst, priority:next.priority, ct:end, tat, wt});
+    time = end;
+    done.add(next.pid);
+  }
+  return finalize(gantt, results);
+}
+
+function priorityScheduling(procs){
+  const list = procs.map(p=>({...p}));
+  const n = list.length;
+  const done = new Set();
+  let time = n ? Math.min(...list.map(p=>p.arrival)) : 0;
+  const gantt=[]; const results=[];
+  while(done.size < n){
+    const available = list.filter(p=>!done.has(p.pid) && p.arrival<=time);
+    if(available.length===0){
+      const notDone = list.filter(p=>!done.has(p.pid));
+      time = Math.min(...notDone.map(p=>p.arrival));
+      continue;
+    }
+    available.sort((a,b)=> a.priority-b.priority || a.arrival-b.arrival || a.pid-b.pid);
+    const next = available[0];
+    const start = time, end = start + next.burst;
+    gantt.push({pid:next.pid, start, end});
+    const tat = end - next.arrival, wt = tat - next.burst;
+    results.push({pid:next.pid, arrival:next.arrival, burst:next.burst, priority:next.priority, ct:end, tat, wt});
+    time = end;
+    done.add(next.pid);
+  }
+  return finalize(gantt, results);
+}
+
+function roundRobin(procs, quantum){
+  quantum = Math.max(1, quantum|0);
+  const list = procs.map(p=>({...p, remaining:p.burst})).sort((a,b)=>a.arrival-b.arrival || a.pid-b.pid);
+  const n = list.length;
+  let idx = 0;
+  let time = n ? list[0].arrival : 0;
+  const queue = [];
+  const gantt = [];
+  const completedMap = {};
+  const pushArrived = (t)=>{
+    while(idx < n && list[idx].arrival <= t){ queue.push(list[idx]); idx++; }
+  };
+  pushArrived(time);
+  while(queue.length > 0){
+    const p = queue.shift();
+    const start = Math.max(time, p.arrival);
+    const run = Math.min(quantum, p.remaining);
+    const end = start + run;
+    gantt.push({pid:p.pid, start, end});
+    p.remaining -= run;
+    time = end;
+    pushArrived(time);
+    if(p.remaining > 0){
+      queue.push(p);
+    } else {
+      const tat = end - p.arrival, wt = tat - p.burst;
+      completedMap[p.pid] = {pid:p.pid, arrival:p.arrival, burst:p.burst, priority:p.priority, ct:end, tat, wt};
+    }
+    if(queue.length === 0 && idx < n){
+      time = list[idx].arrival;
+      pushArrived(time);
+    }
+  }
+  const results = list.map(p=>completedMap[p.pid]);
+  return finalize(gantt, results);
+}
+
+function stdev(arr){
+  const m = arr.reduce((s,v)=>s+v,0)/arr.length;
+  const v = arr.reduce((s,x)=>s+(x-m)*(x-m),0)/arr.length;
+  return Math.sqrt(v);
+}
+
+function runAdvisor(procs, quantum){
+  const algos = {
+    FCFS: fcfs(procs),
+    SJF: sjf(procs),
+    Priority: priorityScheduling(procs),
+    'Round Robin': roundRobin(procs, quantum)
+  };
+  let bestName = null, best = null;
+  for(const name in algos){
+    const r = algos[name];
+    if(!best || r.avgWT < best.avgWT - 1e-9 || (Math.abs(r.avgWT-best.avgWT)<1e-9 && r.avgTAT < best.avgTAT)){
+      best = r; bestName = name;
+    }
+  }
+  const bursts = procs.map(p=>p.burst);
+  const priorities = procs.map(p=>p.priority);
+  const burstSD = stdev(bursts);
+  const burstRange = [Math.min(...bursts), Math.max(...bursts)];
+  const distinctPriorities = new Set(priorities).size;
+
+  let reason = `Across ${procs.length} processes with burst times ranging from ${burstRange[0]} to ${burstRange[1]} units (sigma ~ ${burstSD.toFixed(1)}), `;
+  reason += `${bestName} produced the lowest average waiting time (${best.avgWT.toFixed(2)} units) of the four strategies tested. `;
+  if(bestName === 'SJF'){
+    reason += 'Burst times vary enough that favoring shorter jobs first meaningfully cuts the time longer jobs make everyone wait.';
+  } else if(bestName === 'FCFS'){
+    reason += 'Burst times are fairly uniform, so reordering the queue buys little - simple arrival-order execution already performs well.';
+  } else if(bestName === 'Priority'){
+    reason += `Priorities are spread across ${distinctPriorities} distinct levels, so honoring them ahead of arrival order reduces waiting for high-priority work.`;
+  } else {
+    reason += `With this quantum (${quantum}), time-slicing keeps any single process from dominating the queue, which pays off given the process mix.`;
+  }
+
+  return { algos, bestName, best, reason };
+}
+
+let currentResults = null;
+let activeTab = 'FCFS';
+
+const TAB_ORDER = ['FCFS','SJF','Priority','Round Robin'];
+
+function validateProcesses(){
+  if(processes.length === 0) return 'Add at least one process.';
+  for(const p of processes){
+    if(isNaN(p.arrival) || p.arrival < 0) return `P${p.pid}: arrival time must be 0 or greater.`;
+    if(isNaN(p.burst) || p.burst < 1) return `P${p.pid}: burst time must be at least 1.`;
+  }
+  return null;
+}
+
+function runSimulation(){
+  const errEl = document.getElementById('err-msg');
+  const err = validateProcesses();
+  if(err){ errEl.textContent = err; errEl.classList.add('show'); return; }
+  errEl.classList.remove('show');
+
+  const quantum = Number(document.getElementById('quantum-input').value) || 2;
+  currentResults = runAdvisor(processes, quantum);
+  activeTab = currentResults.bestName;
+
+  document.getElementById('advisor-card').classList.add('show');
+  document.getElementById('advisor-pick').textContent = currentResults.bestName;
+  document.getElementById('advisor-reason').textContent = currentResults.reason;
+
+  renderTabs();
+  renderMetricsAndGantt();
+  renderComparison();
+
+  document.getElementById('metrics-panel').style.display = 'block';
+  document.getElementById('compare-panel').style.display = 'block';
+  document.getElementById('gantt-empty').style.display = 'none';
+  document.getElementById('gantt-hint').style.display = 'block';
+}
+
+function renderTabs(){
+  const bar = document.getElementById('tabbar');
+  bar.innerHTML = '';
+  TAB_ORDER.forEach(name=>{
+    const el = document.createElement('div');
+    el.className = 'tab' + (name===activeTab ? ' active' : '') + (name===currentResults.bestName ? ' recommended' : '');
+    el.innerHTML = `<span class="star">★</span><span>${name}</span>`;
+    el.addEventListener('click', ()=>{
+      activeTab = name;
+      renderTabs();
+      renderMetricsAndGantt();
+    });
+    bar.appendChild(el);
+  });
+}
+
+function renderMetricsAndGantt(){
+  const data = currentResults.algos[activeTab];
+  const tbody = document.getElementById('metrics-tbody');
+  tbody.innerHTML = '';
+  data.results.forEach(r=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="pid-chip"><span class="pid-dot" style="background:${colorForPid(r.pid)}"></span>P${r.pid}</span></td>
+      <td>${r.arrival}</td><td>${r.burst}</td><td>${r.ct}</td><td>${r.tat}</td><td>${r.wt}</td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('avg-tat').textContent = data.avgTAT.toFixed(2);
+  document.getElementById('avg-wt').textContent = data.avgWT.toFixed(2);
+
+  buildGanttScene(data.gantt);
+}
+
+function renderComparison(){
+  const rows = document.getElementById('compare-rows');
+  rows.innerHTML = '';
+  const vals = TAB_ORDER.map(n=>currentResults.algos[n].avgWT);
+  const max = Math.max(...vals, 0.001);
+  TAB_ORDER.forEach(name=>{
+    const v = currentResults.algos[name].avgWT;
+    const isBest = name === currentResults.bestName;
+    const row = document.createElement('div');
+    row.className = 'compare-row';
+    row.innerHTML = `
+      <div class="compare-label">${isBest ? '★' : '&nbsp;&nbsp;'} ${name}</div>
+      <div class="compare-track"><div class="compare-bar" style="background:${isBest ? 'var(--teal)' : 'var(--slate)'}"></div></div>
+      <div class="compare-val">${v.toFixed(2)}</div>
+    `;
+    rows.appendChild(row);
+    requestAnimationFrame(()=>{
+      row.querySelector('.compare-bar').style.width = ((v/max)*100).toFixed(1) + '%';
+    });
+  });
+}
+
+(function heroScene(){
+  const canvas = document.getElementById('hero-canvas');
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 0.1, 100);
+  camera.position.set(0,3,14);
+
+  const group = new THREE.Group();
+  scene.add(group);
+
+  const GRID = 9;
+  const SPACING = 1.15;
+  const geo = new THREE.BoxGeometry(0.55,0.55,0.2);
+  const cells = [];
+  for(let x=0;x<GRID;x++){
+    for(let z=0;z<GRID;z++){
+      const hue = (x+z) % 2 === 0 ? 0x5eead4 : 0x1c2433;
+      const mat = new THREE.MeshStandardMaterial({ color:0x0d1420, emissive: hue, emissiveIntensity:0.0, metalness:0.3, roughness:0.6 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set((x-GRID/2)*SPACING, (z-GRID/2)*SPACING, 0);
+      mesh.userData.phase = Math.random()*Math.PI*2;
+      mesh.userData.active = Math.random() < 0.35;
+      group.add(mesh);
+      cells.push(mesh);
+    }
+  }
+  group.rotation.x = -0.5;
+
+  scene.add(new THREE.AmbientLight(0x334155, 1.2));
+  const dl = new THREE.DirectionalLight(0x5eead4, 0.6);
+  dl.position.set(3,5,6);
+  scene.add(dl);
+
+  function resize(){
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w,h);
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const clock = new THREE.Clock();
+  function animate(){
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+    group.rotation.z = Math.sin(t*0.08) * 0.12;
+    group.rotation.y = t * 0.03;
+    cells.forEach(c=>{
+      if(c.userData.active){
+        const pulse = (Math.sin(t*1.4 + c.userData.phase) + 1) / 2;
+        c.material.emissiveIntensity = pulse * 0.9;
+      }
+    });
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+let ganttRenderer=null, ganttScene=null, ganttCamera=null, ganttClock=null;
+let orbit = { theta: -0.55, phi: 1.05, radius: 14, target: new THREE.Vector3(0,0,0) };
+let dragging=false, lastX=0, lastY=0;
+let animMeshes = [];
+
+function makeLabelSprite(text, color, fontPx){
+  fontPx = fontPx || 40;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const font = `600 ${fontPx}px "JetBrains Mono", monospace`;
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(text).width) + 24;
+  const h = fontPx + 24;
+  canvas.width = w; canvas.height = h;
+  ctx.font = font;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = color;
+  ctx.fillText(text, w/2, h/2);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.SpriteMaterial({ map:tex, transparent:true, depthTest:false });
+  const sprite = new THREE.Sprite(mat);
+  const scale = 0.014;
+  sprite.scale.set(w*scale, h*scale, 1);
+  return sprite;
+}
+
+function initGanttSceneOnce(){
+  if(ganttRenderer) return;
+  const wrap = document.getElementById('gantt-canvas-wrap');
+  const canvas = document.createElement('canvas');
+  wrap.insertBefore(canvas, wrap.firstChild);
+  ganttRenderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  ganttRenderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  ganttScene = new THREE.Scene();
+  ganttCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+  ganttClock = new THREE.Clock();
+
+  ganttScene.add(new THREE.AmbientLight(0x445566, 1.1));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.7);
+  dl.position.set(4,8,6);
+  ganttScene.add(dl);
+
+  canvas.addEventListener('mousedown', e=>{ dragging=true; lastX=e.clientX; lastY=e.clientY; wrap.classList.add('dragging'); });
+  window.addEventListener('mouseup', ()=>{ dragging=false; wrap.classList.remove('dragging'); });
+  window.addEventListener('mousemove', e=>{
+    if(!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    orbit.theta -= dx * 0.006;
+    orbit.phi = Math.min(1.5, Math.max(0.25, orbit.phi - dy * 0.006));
+    updateGanttCamera();
+  });
+  canvas.addEventListener('wheel', e=>{
+    e.preventDefault();
+    orbit.radius = Math.min(40, Math.max(4, orbit.radius + e.deltaY * 0.01));
+    updateGanttCamera();
+  }, {passive:false});
+
+  window.addEventListener('resize', resizeGanttCanvas);
+
+  function loop(){
+    requestAnimationFrame(loop);
+    const t = ganttClock.getElapsedTime();
+    animMeshes.forEach(m=>{
+      const elapsed = t - m.userData.delay;
+      const p = Math.min(1, Math.max(0, elapsed / 0.5));
+      const eased = 1 - Math.pow(1-p, 3);
+      m.scale.x = m.userData.targetScaleX * eased;
+    });
+    ganttRenderer.render(ganttScene, ganttCamera);
+  }
+  loop();
+  resizeGanttCanvas();
+}
+
+function updateGanttCamera(){
+  const theta = orbit.theta, phi = orbit.phi, radius = orbit.radius, target = orbit.target;
+  ganttCamera.position.set(
+    target.x + radius * Math.sin(phi) * Math.cos(theta),
+    target.y + radius * Math.cos(phi),
+    target.z + radius * Math.sin(phi) * Math.sin(theta)
+  );
+  ganttCamera.lookAt(target);
+}
+
+function resizeGanttCanvas(){
+  if(!ganttRenderer) return;
+  const wrap = document.getElementById('gantt-canvas-wrap');
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  ganttRenderer.setSize(w,h);
+  ganttCamera.aspect = w/h;
+  ganttCamera.updateProjectionMatrix();
+}
+
+function clearGanttContents(){
+  const toRemove = [];
+  ganttScene.traverse(obj=>{
+    if(obj.userData.disposable) toRemove.push(obj);
+  });
+  toRemove.forEach(obj=>{
+    ganttScene.remove(obj);
+    if(obj.geometry) obj.geometry.dispose();
+    if(obj.material){
+      if(obj.material.map) obj.material.map.dispose();
+      obj.material.dispose();
+    }
+  });
+  animMeshes = [];
+}
+
+function buildGanttScene(gantt){
+  initGanttSceneOnce();
+  clearGanttContents();
+  if(!gantt.length) return;
+
+  const UNIT = 0.85;
+  const maxTime = Math.max(...gantt.map(g=>g.end));
+  const totalWidth = maxTime * UNIT;
+  const startX = -totalWidth/2;
+
+  const grid = new THREE.GridHelper(Math.max(totalWidth+4, 8), 20, 0x27313f, 0x1a212c);
+  grid.position.y = -0.5;
+  grid.userData.disposable = true;
+  ganttScene.add(grid);
+
+  const trackGeo = new THREE.BoxGeometry(totalWidth+0.4, 0.06, 1.1);
+  const trackMat = new THREE.MeshStandardMaterial({ color:0x131b28, emissive:0x0d1520, roughness:0.8 });
+  const track = new THREE.Mesh(trackGeo, trackMat);
+  track.position.set(0, -0.28, 0);
+  track.userData.disposable = true;
+  ganttScene.add(track);
+
+  gantt.forEach((seg, i)=>{
+    const dur = seg.end - seg.start;
+    const w = dur * UNIT;
+    const geo = new THREE.BoxGeometry(1, 0.55, 0.85);
+    const color = new THREE.Color(colorForPid(seg.pid));
+    const mat = new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity:0.28, roughness:0.4, metalness:0.15 });
+    const mesh = new THREE.Mesh(geo, mat);
+    const cx = startX + (seg.start + dur/2) * UNIT;
+    mesh.position.set(cx, 0, 0);
+    mesh.scale.set(0.001, 1, 1);
+    mesh.userData.disposable = true;
+    mesh.userData.targetScaleX = w;
+    mesh.userData.delay = i * 0.08;
+    ganttScene.add(mesh);
+    animMeshes.push(mesh);
+
+    const label = makeLabelSprite('P'+seg.pid, '#0a0f16', 44);
+    label.position.set(cx, 0.62, 0);
+    label.userData.disposable = true;
+    ganttScene.add(label);
+  });
+
+  const step = niceStep(maxTime);
+  for(let t=0; t<=maxTime; t+=step){
+    const x = startX + t*UNIT;
+    const tickGeo = new THREE.BoxGeometry(0.03, 0.2, 0.03);
+    const tickMat = new THREE.MeshBasicMaterial({ color:0x475569 });
+    const tick = new THREE.Mesh(tickGeo, tickMat);
+    tick.position.set(x, -0.5, 0.6);
+    tick.userData.disposable = true;
+    ganttScene.add(tick);
+
+    const lbl = makeLabelSprite(String(t), '#8b98ab', 32);
+    lbl.position.set(x, -0.85, 0.6);
+    lbl.userData.disposable = true;
+    ganttScene.add(lbl);
+  }
+
+  orbit.target.set(0,0,0);
+  orbit.radius = Math.max(10, totalWidth*0.9);
+  orbit.theta = -0.55; orbit.phi = 1.05;
+  updateGanttCamera();
+  ganttClock.start();
+}
+
+function niceStep(maxTime){
+  const target = maxTime / 8;
+  const steps = [1,2,5,10,15,20,25,50];
+  for(const s of steps) if(s >= target) return s;
+  return 50;
+}
+
+document.getElementById('add-row-btn').addEventListener('click', ()=> addProcess(0,1,1));
+document.getElementById('sample-btn').addEventListener('click', loadSample);
+document.getElementById('run-btn').addEventListener('click', runSimulation);
+
+loadSample();
+</script>
+</body>
+</html>
